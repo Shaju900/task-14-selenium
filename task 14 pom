@@ -1,0 +1,173 @@
+import pytest
+from selenium import webdriver
+from selenium.webdriver.chrome.options import Options
+
+@pytest.fixture
+def setup_driver():
+    options = Options()
+    options.add_argument("--start-maximized")
+
+    driver = webdriver.Chrome(options=options)
+    driver.get("https://v2.zenclass.in/login")
+    driver.implicitly_wait(4)
+    yield driver
+    driver.quit()
+
+
+[pytest]
+pythonpath = .
+
+Html Programe:
+
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8"/>
+    <title id="head-title">report.html</title>
+      <link href="assets\style.css" rel="stylesheet" type="text/css"/>
+  </head>
+  <body>
+    <h1 id="title">report.html</h1>
+    <p>Report generated on 01-Jul-2025 at 09:26:04 by <a href="https://pypi.python.org/pypi/pytest-html">pytest-html</a>
+        v4.1.1</p>
+    <div id="environment-header">
+      <h2>Environment</h2>
+
+
+
+selenium~=4.33.0
+webdriver-manager~=4.0.2
+pytest~=8.4.1
+pages~=0.3
+utils~=1.0.
+
+import pytest
+from pages.login_page import LoginPage
+from pages.dashboard_page import DashboardPage
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.common.by import By
+
+# Positive Test
+def test_successful_login(setup_driver):
+    driver = setup_driver
+    login = LoginPage(driver)
+    login.login("k.thillaidevi@gmail.com", "Thillai@235295") #Submitting valid fields
+    print("Waiting for dashboard to load...")
+
+    WebDriverWait(driver, 15).until(lambda d: d.current_url == "https://v2.zenclass.in/dashboard")
+    print("Login confirmed on dashboard!")
+    dashboard = DashboardPage(driver)
+
+    #  Close the launch popup if it appears (inherited from BasePage)
+    dashboard.close_launch_popup()
+
+    assert dashboard.is_user_logged_in(), "Dashboard not fully loaded"
+
+    # Perform logout, once logged in the dashboard
+    dashboard.logout()
+    WebDriverWait(driver, 10).until(lambda d: "login" in d.current_url.lower())
+
+    assert "login" in driver.current_url.lower()
+    # Validation done
+    print("Validated username, password fields with submit button functionality for the valid credentials")
+    print(" Successfully logged out and returned to login page.")
+
+# Negative Test
+def test_invalid_login(setup_driver):
+    driver = setup_driver
+    login = LoginPage(driver)
+    login.login("invalid@example.com", "wrongpass") # Submitting invalid fields
+
+    sign_button=driver.find_element(By.XPATH, "//button[@class='primary-btn sign-in-pad']")
+    sign_button.click()
+    print("Current URL after invalid login:", driver.current_url)
+
+    expected_url = "https://v2.zenclass.in/login"
+    actual_url = driver.current_url
+    # Validation done
+    assert actual_url == expected_url, f"Expected to stay on login page, but landed on: {actual_url}"
+
+    print("Validated username, password fields with submit button functionality for the invalid credentials")
+
+# Negative Test
+def test_login_with_empty_fields(setup_driver):
+    driver = setup_driver
+    login = LoginPage(driver)
+    login.login("", "")  # Submitting empty fields
+    sign_button = driver.find_element(By.XPATH, "//button[@class='primary-btn sign-in-pad']")
+    sign_button.click()
+    error_text = login.get_login_error_message()
+    assert error_text == "Email and password required!", f"Unexpected error: {error_text}"
+    # Validation done
+    print("You can not logged in with empty username and password")
+
+
+from selenium.common import TimeoutException, NoSuchElementException
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.common.by import By
+
+class BasePage:
+    def __init__(self, driver): #Initializes the driver
+        self.driver = driver
+
+    def enter_text(self, locator, text, timeout=10):  # Parameterizing Timeout
+        # Enter test method is for username and password fields
+        WebDriverWait(self.driver, timeout).until(
+            EC.visibility_of_element_located(locator)
+        ).send_keys(text)
+
+    def click(self, locator,timeout=10):
+        # Click method is for sign in and logout functionality
+        element = WebDriverWait(self.driver, timeout).until(
+            EC.element_to_be_clickable(locator)
+        )
+        self.driver.execute_script("arguments[0].scrollIntoView(true);", element)
+        self.driver.execute_script("arguments[0].click();", element)
+
+    def is_displayed(self, locator,timeout=10):
+        try:
+            return WebDriverWait(self.driver, timeout).until(
+                EC.visibility_of_element_located(locator)
+            ).is_displayed() # Visibility_of_element_located to ensure the element is interactable.
+
+        except Exception as e:
+            print(f"Element not displayed due to: {e}")
+            return False
+
+    def close_launch_popup(self, timeout=5):
+        """Closes the promotional popup if it appears after login."""
+        try:
+            # Adjust this XPath/CSS selector based on actual DOM
+            popup_close_button = WebDriverWait(self.driver, timeout).until(
+                EC.element_to_be_clickable((By.XPATH, "//button[contains(@class, 'close') or contains(@aria-label, 'Close')]"))
+            )
+            self.driver.execute_script("arguments[0].click();", popup_close_button)
+        except (TimeoutException, NoSuchElementException):
+            # Popup not present — optionally log or silently ignore
+            pass
+Dashboard Page:
+
+from selenium.webdriver.common.by import By
+from pages.base_page import BasePage
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+
+class DashboardPage(BasePage):
+    def __init__(self, driver):
+        super().__init__(driver)
+        self.driver = driver
+        self.username_banner = (By.XPATH, "//div[@class='user-name-div']")
+        self.logout_button = (By.XPATH, "//div[contains(text(), 'Log out')]")
+
+    def is_user_logged_in(self):
+        WebDriverWait(self.driver, 10).until(
+            EC.visibility_of_element_located(self.username_banner)
+        )
+        return self.is_displayed(self.username_banner)
+
+    def logout(self):
+
+        self.click(self.username_banner)
+        self.click(self.logout_button)
+
